@@ -4,7 +4,8 @@
  *
  * Playoff bracket
  * An optional view for the standings page: a "playoffs" checkbox on the title line swaps the tables for
- * a bracket. Until games are played it is an "if the playoffs started today" bracket built from the seeds
+ * a bracket (and once the regular season is over, the bracket is what opens by default). Until games
+ * are played it is an "if the playoffs started today" bracket built from the seeds
  * the tables show; as results arrive it fills in series scores, eliminations, the play-in outcome, the
  * finals and the champion. Needs dashboard.js and standings.js (it waits for "standings:rendered" and
  * reads the rows from the event). Remove this file's <script> tag and the standings page works exactly
@@ -44,6 +45,8 @@
 	let lookup = new Map();
 	let bracket;           // the #bracket container
 	let box;               // the checkbox
+	let postseason = false; // the regular season is over
+	let touched = false;    // the visitor has used the checkbox, so don't change it for them
 
 	document.addEventListener("standings:rendered", (e) => init(e.detail?.groups ?? []), { once: true });
 
@@ -54,6 +57,26 @@
 	 * in other seasons and hasn't met a live postseason yet: if the numbers don't show up, this is the
 	 * one place to adjust.
 	 ****************************/
+	/****************************
+	 * Is the regular season over?
+	 * The scoreboard names the part of the season ESPN is in (leagues[0].season.type: 1 preseason,
+	 * 2 regular season, 3 postseason, 4 offseason, 5 play-in) and, during the regular season, lists every
+	 * game day in leagues[0].calendar, so its last entry is the last day of the regular season (days
+	 * start at midnight Pacific). The season is over once that day is, which also covers the years the
+	 * schedule shifts: nothing here is a hard-coded date.
+	 ****************************/
+	async function regularSeasonOver() {
+		const board = await getJSON(SCOREBOARD_URLS);
+		const league = board?.leagues?.[0];
+		const type = Number(league?.season?.type?.type ?? board?.season?.type);
+		if (!Number.isFinite(type) || type < 2) return false; // unknown, or the preseason
+		if (type > 2) return true;
+
+		const days = (league.calendar ?? []).filter((d) => typeof d === "string");
+		const last = Date.parse(days[days.length - 1]);
+		return Number.isFinite(last) && Date.now() >= last + 24 * 60 * 60 * 1000;
+	}
+
 	function postseasonWindow() {
 		const now = new Date();
 		const year = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear(); // October on counts toward next April
@@ -63,7 +86,7 @@
 
 	async function loadResults() {
 		const { start, end } = postseasonWindow();
-		if (new Date() < start) return null; // nothing to fetch before the play-in
+		if (!postseason) return null; // nothing to fetch until the regular season is over
 		const board = await getJSON(SCOREBOARD_URLS.map((url) => `${url}?dates=${ymd(start)}-${ymd(end)}&limit=300`));
 		return board ? parseEvents(board.events ?? []) : null;
 	}
@@ -326,15 +349,26 @@
 		const text = document.createElement("span");
 		text.textContent = "playoffs";
 		toggle.append(box, text);
+		const show = (on) => {
+			box.checked = on;
+			conferences.hidden = on;
+			bracket.hidden = !on;
+			if (on) refreshResults();
+		};
 		box.addEventListener("change", () => {
-			conferences.hidden = box.checked;
-			bracket.hidden = !box.checked;
-			if (box.checked) refreshResults();
+			touched = true;
+			show(box.checked);
 		});
 		header.classList.add("has-toggle");
 		header.append(toggle);
 
 		window.Playoffs = { setResults };
 		setInterval(refreshResults, RESULTS_REFRESH_MS);
+
+		// Once the regular season is over the bracket is the default view (unless they've already chosen).
+		regularSeasonOver().then((over) => {
+			postseason = over;
+			if (over && !touched) show(true);
+		});
 	}
 })();
