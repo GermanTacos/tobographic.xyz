@@ -359,3 +359,240 @@
 		padding-right: 4px;
 	}
 }
+
+/****************************
+ *
+ * Playoff bracket
+ * The pieces any dashboard's bracket can use: the title-line checkbox, the round labels, the
+ * connector lines, and the team slots with series scores and eliminated states. How a page lays them
+ * out is its own style.css (see nba/style.css). Nothing here applies unless a page's script draws
+ * them (see nba/scripts/playoffs.js).
+ *
+ ****************************/
+
+/* The tables and the bracket swap with the hidden attribute; make sure no display rule can beat it */
+.dashboard [hidden] {
+	display: none !important;
+}
+
+/* Checkbox: the right end of the title line, in line with the right edge of the tables */
+.dashboard > header.has-toggle {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	width: 100%;
+	max-width: var(--content-width);
+	margin-inline: auto;
+}
+.has-toggle h1 {
+	flex: 1;
+}
+.toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+	color: var(--color-text-muted);
+	font-size: clamp(0.75em, 3.6vw, 1em);
+	text-transform: lowercase;
+	cursor: pointer;
+	user-select: none;
+}
+.toggle:hover {
+	color: var(--color-text-strong);
+}
+.toggle input {
+	display: grid;
+	place-content: center;
+	flex: none;
+	width: 1.1em;
+	height: 1.1em;
+	margin: 0;
+	background: none;
+	border: 2px solid var(--color-line);
+	cursor: inherit;
+	appearance: none;
+}
+.toggle input::after {
+	content: "";
+	width: 0.5em;
+	height: 0.5em;
+	background-color: var(--color-accent);
+	transform: scale(0);
+}
+.toggle input:checked {
+	border-color: var(--color-accent);
+}
+.toggle input:checked::after {
+	transform: scale(1);
+}
+.toggle input:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 3px;
+}
+
+/* Labels: the same size and color as a table's header row (#, team, w, l...) */
+.bracket h6 {
+	margin: 0 0 6px;
+	color: var(--color-text-muted);
+	font-size: clamp(0.75em, 3.6vw, 1em);
+	font-weight: 400;
+	text-align: center;
+	text-transform: lowercase;
+	white-space: nowrap;
+}
+
+/* Rounds: three columns under a row of labels. Every game is the same height, the columns stretch to
+   match, and each pair of games is split evenly, so a later game always lands midway between the two
+   that feed it and the connector lines (drawn from the pair) meet the games exactly. */
+.rounds {
+	--gap: 14px;  /* between rounds; the connector lines live in it */
+	--stub: 16px; /* from the last round out to whatever comes next */
+	flex: 1;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-rows: auto 1fr;
+	column-gap: var(--gap);
+}
+/* A mirrored half runs right to left: round 1 on the outside. Slots set direction back, and the
+   connectors below use logical properties, so they flip with it. */
+.rounds.mirrored {
+	direction: rtl;
+}
+.round {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-around;
+	min-width: 0;
+}
+.pair {
+	--line: var(--color-line);
+	position: relative;
+	flex: 1 1 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-around;
+}
+.tie {
+	position: relative;
+	margin-block: 4px;
+	border: 1px solid var(--color-line);
+}
+
+/* Connectors, drawn from the pair that feeds a game:
+   ::before is the vertical line joining the two games, ::after the stubs out of each game
+   (at 25% and 75% of the pair, the middle of each game) and the stub into the next one (at 50%). */
+.feeds .pair::before {
+	content: "";
+	position: absolute;
+	top: 25%;
+	bottom: 25%;
+	inset-inline-end: calc(var(--gap) / -2);
+	width: 1px;
+	background-color: var(--line);
+}
+.feeds .pair::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	inset-inline-start: 100%;
+	width: var(--gap);
+	background:
+		linear-gradient(to bottom,
+			transparent calc(25% - 0.5px), var(--line) calc(25% - 0.5px), var(--line) calc(25% + 0.5px), transparent calc(25% + 0.5px),
+			transparent calc(75% - 0.5px), var(--line) calc(75% - 0.5px), var(--line) calc(75% + 0.5px), transparent calc(75% + 0.5px)) 0 0 / 50% 100% no-repeat,
+		linear-gradient(to bottom,
+			transparent calc(50% - 0.5px), var(--line) calc(50% - 0.5px), var(--line) calc(50% + 0.5px), transparent calc(50% + 0.5px)) 100% 0 / 50% 100% no-repeat;
+}
+.rounds.mirrored .feeds .pair::after {
+	transform: scaleX(-1); /* the drawing is left-to-right; a mirrored half needs it the other way */
+}
+
+/* Slots: one team in a game, at a fixed height so a game is the same size whether it holds teams or
+   placeholders. Seed on the left, series score (wins-losses) on the right. */
+.slot {
+	box-sizing: border-box;
+	direction: ltr;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 2.3em;
+	padding: 0 6px 0 4px;
+	font-size: clamp(0.75em, 3.2vw, 0.9em);
+	text-transform: lowercase;
+	border-left: 3px solid transparent;
+}
+.slot + .slot {
+	border-top: 1px solid var(--color-line-subtle);
+}
+.slot .seed {
+	flex: none;
+	width: 1.3em;
+	color: var(--color-text-strong);
+	font-weight: bold;
+	text-align: center;
+}
+.slot.direct {
+	border-left-color: var(--color-accent);
+}
+.slot.direct .seed {
+	color: var(--color-accent);
+}
+.slot.playin {
+	border-left-color: var(--color-info);
+}
+.slot.playin .seed {
+	color: var(--color-info);
+}
+.slot .team {
+	min-width: 0;
+}
+.bracket .team .abbr { /* the tables hide it for full names; a slot only has room for the abbreviation */
+	display: inline;
+}
+.slot .label {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--color-text-dim);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.slot .score { /* series wins-losses: gray while it's going, then the result */
+	flex: none;
+	margin-left: auto;
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.slot .score.win {
+	color: var(--color-win);
+}
+.slot .score.loss { /* a loss that isn't elimination (the play-in's 7/8 loser) */
+	color: var(--color-loss);
+}
+.slot .score.dim {
+	color: var(--color-loss-dim);
+}
+
+/* Eliminated: the same fade as a team that missed the playoffs in the tables, and crossed out */
+.slot.out {
+	border-left-color: transparent;
+}
+.slot.out .seed,
+.slot.out .team {
+	color: var(--color-text-dim);
+}
+.slot.out img {
+	opacity: 0.45;
+}
+.slot.out .abbr {
+	text-decoration: line-through;
+}
+
+/* Champion: the trophy stands in for the seed number */
+.slot .seed.trophy {
+	font-size: 1.15em;
+	line-height: 1;
+}

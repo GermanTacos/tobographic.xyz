@@ -10,3 +10,251 @@
 	--content-width: 1000px;
 	--columns: 2;
 }
+
+/****************************
+ * Playoff bracket layout
+ * Two blocks side by side, exactly where the two tables are (same width, same rules, same gap), with
+ * the finals game laid over the gap between them and the play-in in a block underneath. The round
+ * pieces themselves (slots, connectors, labels) are in ../dashboard.css.
+ ****************************/
+.bracket {
+	--block-gap: 40px;
+	--finals-w: 140px;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0 var(--block-gap);
+	font-variant-numeric: tabular-nums;
+}
+.bracket > .west {
+	grid-area: 1 / 1;
+}
+.bracket > .east {
+	grid-area: 1 / 2;
+}
+.bracket > .playin-row {
+	grid-area: 2 / 1 / 3 / 3;
+}
+.half {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+@media (min-width: 961px) {
+	/* The play-in has no rule of its own on top (the blocks' bottom rules are it); its bottom rule is
+	   split in two, one under each side, like the pairs of rules above it */
+	.bracket > .playin-row {
+		border-block: 0;
+	}
+	.pi {
+		padding-bottom: 10px;
+		border-bottom: 2px solid var(--color-line);
+	}
+	/* Room beside the conference finals for the finals game: half of it (the rest overlaps the gap
+	   between the blocks) plus a short line to reach it */
+	.rounds {
+		padding-inline-end: calc((var(--finals-w) - var(--block-gap)) / 2 + var(--stub));
+	}
+	.last .tie::after { /* conference finals out to the finals game */
+		content: "";
+		position: absolute;
+		top: 50%;
+		inset-inline-start: 100%;
+		width: calc(var(--stub) + 1px);
+		height: 1px;
+		background-color: var(--color-line);
+	}
+
+	/* The finals game: a column the width of one game, centered over the gap. Its heading is hidden but
+	   keeps its height, so its "finals" label is on the round-label line and its game is level with the
+	   conference finals. It has no rules of its own (the blocks above are the divided part). */
+	.bracket > .finals {
+		grid-area: 1 / 1 / 2 / 3;
+		justify-self: center;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		width: var(--finals-w);
+		padding: 12px 0; /* the blocks' 2px rule plus 10px padding, so the rows line up */
+		border-block: 0;
+		pointer-events: none; /* it overlaps the blocks; only the game itself takes clicks (live dots) */
+	}
+	.finals .tie {
+		pointer-events: auto;
+	}
+	.finals .slot .seed {
+		width: 1.9em; /* room for "w3" and "e2" */
+	}
+}
+.finals h6 { /* "finals", in the accent color, on the same line as the round labels */
+	color: var(--color-accent);
+}
+.finals .mid {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+.finals .tie {
+	width: var(--finals-w);
+}
+
+/****************************
+ * Play-in
+ * 7v8 and 9v10 on the left feed the middle game the way a round does (a joining line, then a stub into
+ * the game's near side); the 7v8 winner also runs across to the 7 berth, and the middle game's winner to
+ * the 8 berth. Cells share a height and the middle game and the 8 berth span two rows, so every line is
+ * a fixed fraction of a cell. Drawn smaller than the bracket: it only settles the last two seeds.
+ ****************************/
+.pis {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	column-gap: var(--block-gap);
+}
+.pi {
+	--pgap: 22px; /* between columns */
+	--m: 5px;     /* vertical margin around each game */
+	min-width: 0;
+}
+.pi .slot {
+	height: 2.1em;
+	font-size: clamp(0.7em, 3vw, 0.8em);
+}
+.pi-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	column-gap: var(--pgap);
+}
+.pi.east .pi-grid {
+	direction: rtl; /* mirrors the east play-in, like the east half above */
+}
+.cell {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 0;
+}
+.cell .tie {
+	margin-block: var(--m);
+}
+.g78 {
+	grid-area: 1 / 1;
+}
+.seed7 {
+	grid-area: 1 / 3;
+}
+.gloser {
+	grid-area: 1 / 2 / 3 / 3;
+}
+.seed8 {
+	grid-area: 1 / 3 / 3 / 4;
+}
+.g910 {
+	grid-area: 2 / 1;
+}
+.g78::before,
+.g78::after,
+.g910::before,
+.g910::after,
+.gloser::before,
+.gloser::after {
+	content: "";
+	position: absolute;
+	background-color: var(--color-line);
+}
+.g78::after { /* 7v8 winner across to the 7 berth */
+	top: 50%;
+	inset-inline-start: 100%;
+	width: calc(100% + 2 * var(--pgap));
+	height: 1px;
+}
+.g78::before { /* join: down from 7v8 to the middle game's level */
+	top: 50%;
+	inset-inline-start: calc(100% + var(--pgap) / 2);
+	width: 1px;
+	height: 50%;
+}
+.g910::after { /* 9v10 out to the join */
+	top: 50%;
+	inset-inline-start: 100%;
+	width: calc(var(--pgap) / 2 + 1px);
+	height: 1px;
+}
+.g910::before { /* join: up from 9v10 */
+	bottom: 50%;
+	inset-inline-start: calc(100% + var(--pgap) / 2);
+	width: 1px;
+	height: 50%;
+}
+.gloser::before { /* join into the middle game's near side */
+	top: 50%;
+	inset-inline-end: 100%;
+	width: calc(var(--pgap) / 2);
+	height: 1px;
+}
+.gloser::after { /* middle game winner across to the 8 berth */
+	top: 50%;
+	inset-inline-start: 100%;
+	width: var(--pgap);
+	height: 1px;
+}
+
+/****************************
+ * Small screens
+ * (media queries can't read custom properties, so these breakpoints are written out)
+ * Stacked: west, east, finals, play-in, sharing their rules like the stacked tables.
+ ****************************/
+@media (max-width: 960px) {
+	.bracket {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 0;
+	}
+	.bracket > .west {
+		grid-area: 1 / 1;
+	}
+	.bracket > .east {
+		grid-area: 2 / 1;
+	}
+	.bracket > .finals {
+		grid-area: 3 / 1;
+	}
+	.bracket > .playin-row {
+		grid-area: 4 / 1;
+	}
+	.bracket > .conf + .conf {
+		border-top-width: 0;
+	}
+	.finals h5 {
+		display: none;
+	}
+	.rounds,
+	.pi-grid {
+		width: 100%;
+		max-width: 560px;
+		margin-inline: auto;
+	}
+	.pis {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 10px;
+	}
+	.rounds.mirrored,
+	.pi.east .pi-grid { /* stacked, so no mirroring: every bracket reads left to right */
+		direction: ltr;
+	}
+	.rounds.mirrored .feeds .pair::after {
+		transform: none;
+	}
+}
+@media (max-width: 520px) {
+	.rounds {
+		--gap: 10px;
+	}
+	.pi {
+		--pgap: 14px;
+	}
+	.slot {
+		gap: 4px;
+		padding-right: 3px;
+	}
+}
