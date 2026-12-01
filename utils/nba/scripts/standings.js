@@ -4,8 +4,9 @@
  *
  * NBA standings
  * Pulls ESPN's undocumented standings endpoint and renders one table per conference.
- * Knows nothing about live games: when the tables are drawn it fires "standings:rendered",
- * and live.js (if loaded) takes it from there.
+ * Knows nothing about live games or the playoff bracket: when the tables are drawn it fires
+ * "standings:rendered" (detail.groups holds the sorted rows), and live.js / playoffs.js (if loaded)
+ * take it from there.
  *
  ****************************/
 (() => {
@@ -136,8 +137,8 @@
 		message.hidden = true;
 		document.getElementById("conferences").append(...groups.map(renderGroup));
 		document.getElementById("key").hidden = false;
-		document.dispatchEvent(new CustomEvent("standings:rendered"));
+		document.dispatchEvent(new CustomEvent("standings:rendered", { detail: { groups } }));
 	}
 
 	init();
-})();
+})();

@@ -172,7 +172,17 @@
 	/****************************
 	 * Start
 	 ****************************/
+	let started = false;
+
+	// The playoff bracket (if loaded) draws more teams after the tables; give those dots too.
+	document.addEventListener("bracket:rendered", () => {
+		if (!started) return; // start() below picks them up
+		addDots();
+		refreshLive();
+	});
+
 	function start() {
+		started = true;
 		addDots();
 		refreshLive();
 		setInterval(refreshLive, LIVE_REFRESH_MS);

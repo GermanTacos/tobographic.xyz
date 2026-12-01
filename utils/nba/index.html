@@ -15,6 +15,7 @@
         <link rel="stylesheet" href="../../style.css">
         <link rel="stylesheet" href="../dashboard.css">
         <link rel="stylesheet" href="style.css">
+        <link rel="stylesheet" href="playoffs.css">
     </head>
 
     <body>
@@ -35,9 +36,10 @@
             </footer>
         </section>
 
-        <!-- Order matters: shared code first, then standings, then the optional live-game layer and its easter egg. -->
+        <!-- Order matters: shared code first, then standings, then the optional layers: playoff bracket, live games, easter egg. Remove a layer's tag (and playoffs.css for the bracket) and the page works as before. -->
         <script src="../dashboard.js" defer></script>
         <script src="scripts/standings.js" defer></script>
+        <script src="scripts/playoffs.js" defer></script>
         <script src="scripts/live.js" defer></script>
         <script src="../egg.js" data-player="Sam Hauser" data-bg="#008248" data-accent="#ba9653" data-text="#ffffff" defer></script>
     </body>
