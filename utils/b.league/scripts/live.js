@@ -224,6 +224,11 @@
 		addClubDots();
 		refreshView();
 	});
+	// The playoff bracket (if loaded) draws more clubs after the table; give those dots too.
+	document.addEventListener("bracket:rendered", () => {
+		addClubDots();
+		refreshView();
+	});
 
 	/****************************
 	 * Start

@@ -4,8 +4,9 @@
  *
  * B.LEAGUE Premier standings
  * Reads the official bleague.jp standings page (server-rendered HTML; there is no JSON API) and renders
- * one table per conference. Knows nothing about live games: when the tables are drawn it fires
- * "standings:rendered", and live.js (if loaded) takes it from there.
+ * one table per conference. Knows nothing about live games or the playoff bracket: when the tables are drawn
+ * it fires "standings:rendered" (detail: the rows, and teamOf() for drawing a club), and live.js and
+ * playoffs.js (if loaded) take it from there.
  *
  ****************************/
 (() => {
@@ -149,6 +150,9 @@
 	/****************************
 	 * Rendering
 	 ****************************/
+	// What a bracket needs to draw a club: the same id, code, logo and live hooks as its table row.
+	const teamOf = (row) => ({ id: row.abbr, abbr: clubNames(row).code, logo: row.logo, attrs: { "data-club": row.name } });
+
 	function renderRow(row) {
 		const club = clubNames(row);
 		const strkClass = /^[WL]/i.test(row.strk) ? row.strk[0].toUpperCase() : "";
@@ -200,7 +204,7 @@
 		if (signature === drawn) return;
 		drawn = signature;
 		document.getElementById("conferences").replaceChildren(...groups.map(renderGroup));
-		document.dispatchEvent(new CustomEvent("standings:rendered"));
+		document.dispatchEvent(new CustomEvent("standings:rendered", { detail: { groups, teamOf } }));
 	}
 
 	load();

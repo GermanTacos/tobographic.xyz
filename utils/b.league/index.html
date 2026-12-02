@@ -35,10 +35,12 @@
             </footer>
         </section>
 
-        <!-- Order matters: shared code first, then standings, then the optional live-game layer and its easter egg. -->
+        <!-- Order matters: shared code first, then standings, then the optional playoff bracket, then the optional live-game layer and its easter egg. -->
         <!-- bleague.jp and its game-data bucket only answer to bleague.jp itself, so every request goes through this Cloudflare Worker proxy. -->
         <script src="../dashboard.js" data-proxy="https://bleague-proxy.tiny-river-02cf.workers.dev/?url=" defer></script>
         <script src="scripts/standings.js" defer></script>
+        <script src="../bracket.js" defer></script>
+        <script src="scripts/playoffs.js" defer></script>
         <script src="scripts/live.js" defer></script>
         <script src="../egg.js" data-player="Sota Oura" data-bg="#03406b" data-accent="#e10d13" data-text="#ffffff" defer></script>
     </body>
