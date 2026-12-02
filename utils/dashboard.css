@@ -621,6 +621,9 @@
 	width: max-content;
 	margin-inline: auto;
 }
+.tree-labels h6:last-child { /* the final round (finals, championship), in the accent color like the nba's "finals" */
+	color: var(--color-accent);
+}
 .tree {
 	width: max-content;
 	margin-inline: auto;
