@@ -3,29 +3,26 @@
 /****************************
  *
  * Playoff bracket
- * An optional view for the standings page: a "playoffs" checkbox on the title line swaps the tables for
- * a bracket (and once the regular season is over, the bracket is what opens by default). Until games
- * are played it is an "if the playoffs started today" bracket built from the seeds
- * the tables show; as results arrive it fills in series scores, eliminations, the play-in outcome, the
- * finals and the champion. Needs dashboard.js and standings.js (it waits for "standings:rendered" and
- * reads the rows from the event). Remove this file's <script> tag and the standings page works exactly
- * as before.
+ * An optional view for the standings page: a "playoffs" checkbox on the title line swaps the tables for a
+ * bracket, and once the regular season is over the bracket opens by default. Until games are played it is
+ * an "if the playoffs started today" bracket built from the seeds the tables show; as results arrive it
+ * fills in series scores, eliminations, the play-in outcome, the finals and the champion. Needs
+ * dashboard.js and standings.js (it waits for "standings:rendered" and reads the rows from the event).
+ * Remove this file's <script> tag and the standings page works exactly as before.
  *
  * Seeding follows the NBA format: seeds 1-6 are in, 7-10 play in. The 7v8 winner takes the 7 seed, the
  * 9v10 loser is out, and the 7v8 loser plays the 9v10 winner for the 8 seed. First round is 1v8, 4v5,
  * 3v6, 2v7, with 1/8 meeting 4/5 and 3/6 meeting 2/7.
  *
- * Results are a list of records, one per series (play-in games count as one-game series):
+ * Results are a list of records, one per series (a play-in game is a one-game series):
  *
  *   { stage: "playin" | "playoffs", a: teamId, b: teamId, aw: winsForA, bw: winsForB }
  *
- * The bracket works out who plays whom from those, so nothing else has to be told who advanced.
- * loadResults() below fills them in from ESPN; Playoffs.setResults(list) does the same by hand,
- * which is handy for previewing the finished states before the postseason starts.
+ * The bracket works out who plays whom from those. loadResults() fills them in from ESPN;
+ * Playoffs.setResults(list) does it by hand, to preview the finished states before the postseason.
  *
- * The champion's seed is replaced by #trophy (a placeholder emoji for now). The bracket redraws when
- * results change, so a script that wants to react to a click on it (the confetti easter egg) should
- * listen on document and match "#trophy", not bind to the element.
+ * The champion's seed is replaced by #trophy. The bracket redraws when results change, so a script that
+ * reacts to a click on it (the confetti easter egg) should listen on document and match "#trophy".
  *
  ****************************/
 (() => {
@@ -33,38 +30,33 @@
 
 	const WINS_NEEDED = { playin: 1, playoffs: 4 };
 	const TROPHY = "\u{1F3C6}"; // placeholder: swap for an <img> of the Larry O'Brien trophy
+	const DAY_MS = 24 * 60 * 60 * 1000;
 	const RESULTS_REFRESH_MS = 60000;
-
 	const SCOREBOARD_URLS = [
 		"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
 		"https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
 	];
 
-	let groups = [];       // the standings rows, per conference
-	let records = [];      // the results fed in so far
-	let lookup = new Map();
-	let bracket;           // the #bracket container
-	let box;               // the checkbox
-	let postseason = false; // the regular season is over
-	let touched = false;    // the visitor has used the checkbox, so don't change it for them
+	let groups;                   // [west, east] standings rows
+	let lookup = new Map();       // results fed in so far, by series
+	let bracket;                  // the #bracket container
+	let box;                      // the checkbox
+	let seasonOver = Promise.resolve(false);
+	let touched = false;          // the visitor has used the checkbox, so leave it alone
+
+	// A series' key: the ids in a fixed order, so it's found whichever team is asked about first.
+	const keyOf = (stage, a, b) => `${stage}|${[String(a), String(b)].sort()}`;
 
 	document.addEventListener("standings:rendered", (e) => init(e.detail?.groups ?? []), { once: true });
 
 	/****************************
-	 * Results
-	 * Scoreboard events from the postseason window. ESPN marks playoff games with a "series" (wins so far
-	 * for each team); play-in games are single games. This is written against what that feed looks like
-	 * in other seasons and hasn't met a live postseason yet: if the numbers don't show up, this is the
-	 * one place to adjust.
+	 * Season and results
+	 * Both come from ESPN's scoreboard, written against how that feed looks in other seasons: if the
+	 * numbers don't show up in a live postseason, these two functions are the places to adjust.
 	 ****************************/
-	/****************************
-	 * Is the regular season over?
-	 * The scoreboard names the part of the season ESPN is in (leagues[0].season.type: 1 preseason,
-	 * 2 regular season, 3 postseason, 4 offseason, 5 play-in) and, during the regular season, lists every
-	 * game day in leagues[0].calendar, so its last entry is the last day of the regular season (days
-	 * start at midnight Pacific). The season is over once that day is, which also covers the years the
-	 * schedule shifts: nothing here is a hard-coded date.
-	 ****************************/
+	// leagues[0].season.type says which part of the season it is (1 preseason, 2 regular season,
+	// 3 postseason, 4 offseason, 5 play-in), and during the regular season leagues[0].calendar lists every
+	// game day (each starting at midnight Pacific), so its last entry is the last regular-season day.
 	async function regularSeasonOver() {
 		const board = await getJSON(SCOREBOARD_URLS);
 		const league = board?.leagues?.[0];
@@ -74,34 +66,28 @@
 
 		const days = (league.calendar ?? []).filter((d) => typeof d === "string");
 		const last = Date.parse(days[days.length - 1]);
-		return Number.isFinite(last) && Date.now() >= last + 24 * 60 * 60 * 1000;
+		return Number.isFinite(last) && Date.now() >= last + DAY_MS;
 	}
 
-	function postseasonWindow() {
-		const now = new Date();
-		const year = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear(); // October on counts toward next April
-		return { start: new Date(year, 3, 10), end: new Date(year, 5, 30) };
-	}
-	const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-
+	// Playoff games carry a "series" (each team's wins so far); play-in games are single games.
 	async function loadResults() {
-		const { start, end } = postseasonWindow();
-		if (!postseason) return null; // nothing to fetch until the regular season is over
-		const board = await getJSON(SCOREBOARD_URLS.map((url) => `${url}?dates=${ymd(start)}-${ymd(end)}&limit=300`));
+		if (!(await seasonOver)) return null;
+		const now = new Date();
+		const year = now.getFullYear() + (now.getMonth() >= 9 ? 1 : 0); // October on counts toward next April
+		const board = await getJSON(SCOREBOARD_URLS.map((url) => `${url}?dates=${year}0410-${year}0630&limit=300`));
 		return board ? parseEvents(board.events ?? []) : null;
 	}
 
 	function parseEvents(events) {
-		const found = new Map(); // stage|pair -> record, keeping the newest count for each series
+		const found = new Map(); // keeps the newest count for each series
 		for (const event of events) {
 			const comp = event.competitions?.[0];
 			const teams = comp?.competitors ?? [];
 			if (teams.length !== 2) continue;
 
-			const label = [event.name, event.shortName, event.season?.slug, comp.type?.text, ...(comp.notes ?? []).map((n) => n.headline)].join(" ");
 			const [a, b] = teams.map((t) => String(t.team?.id ?? t.id));
-			let record = null;
-
+			const label = [event.name, event.shortName, event.season?.slug, comp.type?.text, ...(comp.notes ?? []).map((n) => n.headline)].join(" ");
+			let record;
 			if (/play-?in/i.test(label)) {
 				if (!event.status?.type?.completed) continue;
 				const aWon = Boolean(teams[0].winner);
@@ -109,10 +95,9 @@
 			} else if (comp.series?.competitors?.length === 2) {
 				const wins = (id) => Number(comp.series.competitors.find((c) => String(c.id) === id)?.wins) || 0;
 				record = { stage: "playoffs", a, b, aw: wins(a), bw: wins(b) };
-			}
-			if (!record) continue;
+			} else continue;
 
-			const key = `${record.stage}|${pairKey(record.a, record.b)}`;
+			const key = keyOf(record.stage, a, b);
 			const old = found.get(key);
 			if (!old || old.aw + old.bw <= record.aw + record.bw) found.set(key, record);
 		}
@@ -120,75 +105,68 @@
 	}
 
 	async function refreshResults() {
-		if (document.hidden || !box?.checked) return;
+		if (document.hidden || !box.checked) return;
 		const list = await loadResults();
 		if (list) setResults(list);
 	}
 
 	function setResults(list) {
-		records = Array.isArray(list) ? list : [];
+		lookup = new Map((Array.isArray(list) ? list : []).map((r) => [keyOf(r.stage, r.a, r.b), r]));
 		render();
 	}
 
 	/****************************
 	 * Bracket logic
 	 ****************************/
-	const pairKey = (x, y) => [String(x), String(y)].sort().join("|");
-
 	// seed -> team. Uses the same fallback as the tables: a missing playoffSeed means list position.
-	function seedTeams(group) {
-		return new Map(group.rows.map((row, i) => {
-			const seed = row.seed ?? i + 1;
-			return [seed, { ...row, seed }];
-		}));
-	}
+	const seedTeams = (group) => new Map(group.rows.map((row, i) => {
+		const seed = row.seed ?? i + 1;
+		return [seed, { ...row, seed }];
+	}));
 
 	// One series between two known teams: wins for each, and who has won it, if anyone.
+	// (Anything without an id is a placeholder, so there is no series yet.)
 	function game(stage, x, y) {
-		if (!x || !y) return null;
-		const record = lookup.get(`${stage}|${pairKey(x.id, y.id)}`);
+		if (!x?.id || !y?.id) return null;
+		const record = lookup.get(keyOf(stage, x.id, y.id));
 		const winsOf = (t) => (!record ? 0 : String(record.a) === String(t.id) ? record.aw : record.bw);
 		const xw = winsOf(x);
 		const yw = winsOf(y);
-		const winner = xw >= WINS_NEEDED[stage] ? x : yw >= WINS_NEEDED[stage] ? y : null;
-		return { x, y, xw, yw, played: Boolean(record), winner, loser: winner ? (winner === x ? y : x) : null };
+		const need = WINS_NEEDED[stage];
+		const winner = xw >= need ? x : yw >= need ? y : null;
+		return { x, y, xw, yw, played: Boolean(record), winner, loser: winner && (winner === x ? y : x) };
 	}
 
-	// A slot that nobody holds yet: { label, seed, tier }
+	// A slot nobody holds yet, in place of a team.
 	const holder = (label, seed, tier) => ({ label, seed, tier });
 
 	function resolve(group) {
 		const t = seedTeams(group);
 
-		// Play-in
+		// Play-in: whoever wins the 7v8 game takes the 7 seed, whoever wins the other takes the 8
 		const g78 = game("playin", t.get(7), t.get(8));
 		const g910 = game("playin", t.get(9), t.get(10));
-		const g8 = g78?.loser && g910?.winner ? game("playin", g78.loser, g910.winner) : null;
-
-		// Whoever wins the play-in games takes the 7 and 8 seeds
-		const seven = g78?.winner ? { ...g78.winner, seed: 7 } : null;
-		const eight = g8?.winner ? { ...g8.winner, seed: 8 } : null;
+		const g8 = game("playin", g78?.loser, g910?.winner);
+		const seven = g78?.winner && { ...g78.winner, seed: 7 };
+		const eight = g8?.winner && { ...g8.winner, seed: 8 };
 		const at = (n) => (n === 7 ? seven : n === 8 ? eight : t.get(n));
-		const pi7 = holder("play-in", 7, "playin");
-		const pi8 = holder("play-in", 8, "playin");
 
-		// Playoffs
-		const tie = (stage, x, y, hx, hy) => ({ x, y, hx, hy, g: game(stage, x, y) });
-		const winner = (m) => m.g?.winner ?? null;
-
+		// Playoffs: each round is the winners of the one before
+		const match = (x, y) => ({ x, y, g: game("playoffs", x, y) });
+		const advance = (m, label = "winner") => m.g?.winner ?? holder(label);
 		const r1 = [
-			tie("playoffs", at(1), at(8), null, pi8),
-			tie("playoffs", at(4), at(5)),
-			tie("playoffs", at(3), at(6)),
-			tie("playoffs", at(2), at(7), null, pi7)
+			match(at(1), at(8) || holder("play-in", 8, "playin")),
+			match(at(4), at(5)),
+			match(at(3), at(6)),
+			match(at(2), at(7) || holder("play-in", 7, "playin"))
 		];
 		const r2 = [
-			tie("playoffs", winner(r1[0]), winner(r1[1]), holder("1/8 winner"), holder("4/5 winner")),
-			tie("playoffs", winner(r1[2]), winner(r1[3]), holder("3/6 winner"), holder("2/7 winner"))
+			match(advance(r1[0], "1/8 winner"), advance(r1[1], "4/5 winner")),
+			match(advance(r1[2], "3/6 winner"), advance(r1[3], "2/7 winner"))
 		];
-		const cf = tie("playoffs", winner(r2[0]), winner(r2[1]), holder("winner"), holder("winner"));
+		const cf = match(advance(r2[0]), advance(r2[1]));
 
-		return { t, g78, g910, g8, seven, eight, r1, r2, cf, champ: winner(cf) };
+		return { t, g78, g910, g8, seven, eight, r1, r2, cf, champ: cf.g?.winner ?? null };
 	}
 
 	/****************************
@@ -201,11 +179,9 @@
 		let score = "";
 		let out = false;
 		if (g?.played) {
-			const mine = g.x === team ? g.xw : g.yw;
-			const theirs = g.x === team ? g.yw : g.xw;
-			const won = g.winner === team;
+			const [mine, theirs] = g.x === team ? [g.xw, g.yw] : [g.yw, g.xw];
 			const lost = g.loser === team;
-			const tone = won ? "win" : lost ? (keepAlive ? "loss" : "dim") : "";
+			const tone = g.winner === team ? "win" : lost ? (keepAlive ? "loss" : "dim") : "";
 			out = lost && !keepAlive;
 			score = `<span class="score ${tone}">${mine}-${theirs}</span>`;
 		}
@@ -218,28 +194,29 @@
 		return `<div class="slot ${tier}${out ? " out" : ""}">${seed}<div class="team" data-team="${esc(team.id)}">${team.logo ? `<img src="${esc(team.logo)}" alt="" loading="lazy">` : ""}<span class="abbr">${esc(team.abbr)}</span></div>${score}</div>`;
 	}
 
-	function placeholder(h = holder("tbd")) {
-		return `<div class="slot tbd ${h.tier ?? ""}"><span class="seed">${h.seed ? esc(h.seed) : ""}</span><span class="label">${esc(h.label)}</span></div>`;
-	}
+	const placeholder = ({ label, seed, tier = "" }) =>
+		`<div class="slot ${tier}"><span class="seed">${seed ? esc(seed) : ""}</span><span class="label">${esc(label)}</span></div>`;
 
-	const side = (team, g, hold, opts) => (team ? slot(team, g, opts) : placeholder(hold ?? undefined));
+	// A team's slot, or the placeholder standing in for it
+	const entry = (item, g, opts) => ("label" in item ? placeholder(item) : slot(item, g, opts));
+
 	const tieHtml = (...slots) => `<div class="tie">${slots.join("")}</div>`;
-	const pairHtml = (a, b) => `<div class="pair">${a}${b}</div>`; // two ties that feed the same game
-	const matchHtml = (m) => tieHtml(side(m.x, m.g, m.hx), side(m.y, m.g, m.hy));
+	const matchHtml = (m) => tieHtml(entry(m.x, m.g), entry(m.y, m.g));
+	const pairHtml = (a, b) => `<div class="pair">${matchHtml(a)}${matchHtml(b)}</div>`; // two games that feed the same one
 
 	/****************************
 	 * Layout
 	 ****************************/
 	// One conference's half: round 1, conference semis and conference finals, left to right
 	// (the east half is mirrored in CSS).
-	function renderHalf(sideName, group, c) {
-		return `<div class="conf half ${sideName}">
+	function renderHalf(name, group, c) {
+		return `<div class="conf half ${name}">
 			<h5>${esc(group.name)}</h5>
-			<div class="rounds${sideName === "east" ? " mirrored" : ""}">
+			<div class="rounds${name === "east" ? " mirrored" : ""}">
 				<h6>round 1</h6><h6>conf semis</h6><h6>conf finals</h6>
-				<div class="round feeds">${pairHtml(matchHtml(c.r1[0]), matchHtml(c.r1[1]))}${pairHtml(matchHtml(c.r1[2]), matchHtml(c.r1[3]))}</div>
-				<div class="round feeds fed">${pairHtml(matchHtml(c.r2[0]), matchHtml(c.r2[1]))}</div>
-				<div class="round fed last">${matchHtml(c.cf)}</div>
+				<div class="round feeds">${pairHtml(c.r1[0], c.r1[1])}${pairHtml(c.r1[2], c.r1[3])}</div>
+				<div class="round feeds">${pairHtml(c.r2[0], c.r2[1])}</div>
+				<div class="round last">${matchHtml(c.cf)}</div>
 			</div>
 		</div>`;
 	}
@@ -248,15 +225,14 @@
 	// on the round-label line and the finals game lines up with the conference finals. Once both teams
 	// are in, their seeds carry the conference ("w3", "e2"); the winner's seed becomes the trophy.
 	function renderFinals(w, e) {
-		const both = Boolean(w.champ && e.champ);
 		const g = game("playoffs", w.champ, e.champ);
-		const one = (team, letter, hold) => (team
-			? slot(team, g, { seedText: both ? letter + team.seed : team.seed, trophy: g?.winner === team })
-			: placeholder(hold));
+		const one = (team, letter, label) => (team
+			? slot(team, g, { seedText: g ? letter + team.seed : team.seed, trophy: g?.winner === team })
+			: placeholder(holder(label)));
 		return `<div class="conf finals">
 			<h5 aria-hidden="true">&nbsp;</h5>
 			<h6>finals</h6>
-			<div class="mid">${tieHtml(one(w.champ, "w", holder("west champ")), one(e.champ, "e", holder("east champ")))}</div>
+			<div class="mid">${tieHtml(one(w.champ, "w", "west champ"), one(e.champ, "e", "east champ"))}</div>
 		</div>`;
 	}
 
@@ -268,49 +244,30 @@
 	//            |   9/10 winner
 	//   9 v 10 --+
 	//
-	// The 7v8 winner takes the 7 seed; its loser joins the 9v10 winner for the 8 seed. Whoever wins a
-	// berth turns gold, as in the bracket (the empty 7 and 8 berths are gold too: whoever fills them is locked in);
-	// the 7v8 loser stays blue (it isn't out yet), the rest are crossed out.
-	function renderPlayIn(sideName, c) {
+	// The 7v8 winner takes the 7 seed; its loser joins the 9v10 winner for the 8 seed. A team that wins a
+	// berth turns gold, as in the bracket (the empty berths are gold too: whoever fills them is locked
+	// in). The 7v8 loser stays blue because it isn't out yet; the other losers are crossed out.
+	function renderPlayIn(name, c) {
 		const { t, g78, g910, g8, seven, eight } = c;
-		const cell = (name, html) => `<div class="cell ${name}">${html}</div>`;
-		const berthFor = (team, n) => (team ? tieHtml(slot(team, null)) : tieHtml(placeholder(holder("", n, "direct"))));
-		const winnerTier = (g, team) => (g?.winner === team ? "direct" : "playin");
+		const tierOf = (g, team) => (g?.winner === team ? "direct" : "playin");
+		const cell = (cls, ...slots) => `<div class="cell ${cls}">${tieHtml(...slots)}</div>`;
 
-		const first78 = slot(t.get(7), g78, { tier: winnerTier(g78, t.get(7)), keepAlive: g78?.loser === t.get(7), seedText: t.get(7).seed });
-		const second78 = slot(t.get(8), g78, { tier: winnerTier(g78, t.get(8)), keepAlive: g78?.loser === t.get(8), seedText: t.get(8).seed });
-
-		const loser = g78?.loser;
-		const w910 = g910?.winner;
-		const g8Html = tieHtml(
-			loser ? slot(loser, g8, { tier: winnerTier(g8, loser) }) : placeholder(holder("7/8 loser")),
-			w910 ? slot(w910, g8, { tier: winnerTier(g8, w910) }) : placeholder(holder("9/10 winner"))
-		);
-
-		return `<div class="pi ${sideName}">
+		return `<div class="pi ${name}">
 			<div class="pi-grid">
-				${cell("g78", tieHtml(first78, second78))}
-				${cell("seed7", berthFor(seven, 7))}
-				${cell("gloser", g8Html)}
-				${cell("seed8", berthFor(eight, 8))}
-				${cell("g910", tieHtml(slot(t.get(9), g910, { tier: "playin" }), slot(t.get(10), g910, { tier: "playin" })))}
+				${cell("g78", ...[7, 8].map((n) => slot(t.get(n), g78, { tier: tierOf(g78, t.get(n)), keepAlive: g78?.loser === t.get(n) })))}
+				${cell("seed7", entry(seven ?? holder("", 7, "direct")))}
+				${cell("gloser", ...[g78?.loser ?? holder("7/8 loser"), g910?.winner ?? holder("9/10 winner")].map((item) => entry(item, g8, { tier: tierOf(g8, item) })))}
+				${cell("seed8", entry(eight ?? holder("", 8, "direct")))}
+				${cell("g910", ...[9, 10].map((n) => slot(t.get(n), g910, { tier: "playin" })))}
 			</div>
 		</div>`;
 	}
 
-	/****************************
-	 * Start
-	 ****************************/
 	function render() {
-		const west = groups.find((g) => /west/i.test(g.name));
-		const east = groups.find((g) => /east/i.test(g.name));
-		lookup = new Map(records.map((r) => [`${r.stage}|${pairKey(r.a, r.b)}`, r]));
-
-		const w = resolve(west);
-		const e = resolve(east);
+		const [w, e] = groups.map(resolve);
 		bracket.innerHTML = `<div class="bracket">
-				${renderHalf("west", west, w)}
-				${renderHalf("east", east, e)}
+				${renderHalf("west", groups[0], w)}
+				${renderHalf("east", groups[1], e)}
 				${renderFinals(w, e)}
 				<div class="conf playin-row">
 					<h5>play-in</h5>
@@ -322,36 +279,34 @@
 		document.dispatchEvent(new CustomEvent("bracket:rendered"));
 	}
 
+	/****************************
+	 * Start
+	 ****************************/
 	function init(rows) {
-		const west = rows.find((g) => /west/i.test(g.name));
-		const east = rows.find((g) => /east/i.test(g.name));
-		if (!west || !east || Math.min(west.rows.length, east.rows.length) < 10) return; // no bracket without a play-in field
+		const [west, east] = [/west/i, /east/i].map((re) => rows.find((g) => re.test(g.name)));
+		const header = document.querySelector(".dashboard > header");
+		const tables = document.getElementById("conferences");
+		if (!west || !east || !header || !tables) return;
+		if (Math.min(west.rows.length, east.rows.length) < 10) return; // no bracket without a play-in field
 
-		const dashboard = document.querySelector(".dashboard");
-		const conferences = document.getElementById("conferences");
-		const header = dashboard?.querySelector(":scope > header");
-		if (!dashboard || !conferences || !header) return;
-
-		groups = rows;
+		groups = [west, east];
 		bracket = document.createElement("div");
 		bracket.id = "bracket";
 		bracket.hidden = true;
-		conferences.after(bracket);
+		tables.after(bracket);
 		render();
 
-		// A checkbox on the title line, off by default (autocomplete off so a reload can't restore it checked).
+		// The checkbox sits on the title line (autocomplete off so a reload can't restore it checked).
 		const toggle = document.createElement("label");
 		toggle.className = "toggle";
-		box = document.createElement("input");
-		box.type = "checkbox";
-		box.autocomplete = "off";
-		box.setAttribute("aria-controls", "bracket");
-		const text = document.createElement("span");
-		text.textContent = "playoffs";
-		toggle.append(box, text);
+		toggle.innerHTML = '<input type="checkbox" autocomplete="off" aria-controls="bracket"><span>playoffs</span>';
+		box = toggle.firstElementChild;
+		header.classList.add("has-toggle");
+		header.append(toggle);
+
 		const show = (on) => {
 			box.checked = on;
-			conferences.hidden = on;
+			tables.hidden = on;
 			bracket.hidden = !on;
 			if (on) refreshResults();
 		};
@@ -359,16 +314,12 @@
 			touched = true;
 			show(box.checked);
 		});
-		header.classList.add("has-toggle");
-		header.append(toggle);
+
+		// Once the regular season is over the bracket is the default view, unless they've already chosen.
+		seasonOver = regularSeasonOver();
+		seasonOver.then((over) => over && !touched && show(true));
 
 		window.Playoffs = { setResults };
 		setInterval(refreshResults, RESULTS_REFRESH_MS);
-
-		// Once the regular season is over the bracket is the default view (unless they've already chosen).
-		regularSeasonOver().then((over) => {
-			postseason = over;
-			if (over && !touched) show(true);
-		});
 	}
 })();
