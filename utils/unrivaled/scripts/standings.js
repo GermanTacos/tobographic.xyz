@@ -4,8 +4,9 @@
  *
  * Unrivaled standings
  * Reads the official unrivaled.basketball standings page (server-rendered HTML; there is no JSON API)
- * and renders one table. Knows nothing about live games: when the table is drawn it fires
- * "standings:rendered", and live.js (if loaded) takes it from there.
+ * and renders one table. Knows nothing about live games or the playoff bracket: when the table is drawn it
+ * fires "standings:rendered" (detail: the rows, and teamOf() for drawing a club), and live.js and
+ * playoffs.js (if loaded) take it from there.
  *
  ****************************/
 (() => {
@@ -111,6 +112,9 @@
 	/****************************
 	 * Rendering
 	 ****************************/
+	// What a bracket needs to draw a club: the same id, code, logo and live hooks as its table row.
+	const teamOf = (row) => ({ id: row.slug, abbr: clubNames(row).code, logo: row.logo, attrs: { "data-club": clubNames(row).nickname } });
+
 	function renderRow(row) {
 		const club = clubNames(row);
 		const strkClass = /^[WL]/i.test(row.strk) ? row.strk[0].toUpperCase() : "";
@@ -161,7 +165,7 @@
 		if (signature === drawn) return;
 		drawn = signature;
 		document.getElementById("conferences").replaceChildren(...groups.map(renderGroup));
-		document.dispatchEvent(new CustomEvent("standings:rendered"));
+		document.dispatchEvent(new CustomEvent("standings:rendered", { detail: { groups, teamOf } }));
 	}
 
 	load();

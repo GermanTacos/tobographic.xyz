@@ -34,10 +34,12 @@
             </footer>
         </section>
 
-        <!-- Order matters: shared code first, then standings, then the optional live-game layer and its easter egg. -->
+        <!-- Order matters: shared code first, then standings, then the optional playoff bracket, then the optional live-game layer and its easter egg. -->
         <!-- unrivaled.basketball and Sportradar don't send CORS headers, so every request goes through this Cloudflare Worker. It adds the Sportradar api_key itself, so the key never reaches the browser. -->
         <script src="../dashboard.js" data-proxy="https://hidden-sea-74d9.tiny-river-02cf.workers.dev/?url=" defer></script>
         <script src="scripts/standings.js" defer></script>
+        <script src="../bracket.js" defer></script>
+        <script src="scripts/playoffs.js" defer></script>
         <script src="scripts/live.js" defer></script>
         <script src="../egg.js" data-player="Paige Bueckers" data-bg="#4a4077" data-accent="#b13679" data-text="#ffffff" defer></script>
     </body>
