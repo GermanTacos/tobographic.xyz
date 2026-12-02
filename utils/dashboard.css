@@ -364,9 +364,9 @@
  *
  * Playoff bracket
  * The pieces any dashboard's bracket can use: the title-line checkbox, the round labels, the
- * connector lines, and the team slots with series scores and eliminated states. How a page lays them
- * out is its own style.css (see nba/style.css). Nothing here applies unless a page's script draws
- * them (see nba/scripts/playoffs.js).
+ * connector lines, and the team slots with series scores and eliminated states, plus the plain
+ * bracket tree that mec, unrivaled and b.league draw. The nba lays its own out (see nba/style.css).
+ * Nothing here applies unless a page's script draws it (see bracket.js).
  *
  ****************************/
 
@@ -397,6 +397,9 @@
 	text-transform: lowercase;
 	cursor: pointer;
 	user-select: none;
+}
+.toggle + .toggle { /* a page with another checkbox of its own (mec's "conf only"): they sit side by side */
+	margin-left: 16px;
 }
 .toggle:hover {
 	color: var(--color-text-strong);
@@ -540,10 +543,14 @@
 .slot.direct .seed {
 	color: var(--color-accent);
 }
-.slot.playin {
+.slot.playin,
+.slot.playoff,
+.slot.wildcard {
 	border-left-color: var(--color-info);
 }
-.slot.playin .seed {
+.slot.playin .seed,
+.slot.playoff .seed,
+.slot.wildcard .seed {
 	color: var(--color-info);
 }
 .slot .team {
@@ -595,4 +602,88 @@
 .slot .seed.trophy {
 	font-size: 1.15em;
 	line-height: 1;
+}
+
+/* Bracket tree: each game sits level with the two that feed it, drawn from the final back, so byes
+   and uneven rounds still line up. Columns are as wide as one game and shrink with the page (down to a
+   floor, then the block scrolls sideways). A branch is one feeder; its lines run to the next game. */
+.tree-wrap {
+	--gap: 14px; /* between rounds; the connector lines live in it */
+	--tie-w: clamp(132px, calc((100cqw - (var(--rounds) - 1) * var(--gap)) / var(--rounds)), 220px);
+	container-type: inline-size;
+	overflow-x: auto;
+	font-variant-numeric: tabular-nums;
+}
+.tree-labels {
+	display: grid;
+	grid-template-columns: repeat(var(--rounds), var(--tie-w));
+	column-gap: var(--gap);
+	width: max-content;
+	margin-inline: auto;
+}
+.tree {
+	width: max-content;
+	margin-inline: auto;
+}
+.node {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end; /* a game with no feeders (a bye, or round one) still lines up with its round */
+}
+.feeders {
+	display: flex;
+	flex-direction: column;
+	margin-right: var(--gap);
+}
+.branch {
+	position: relative;
+	flex: 1 1 0;
+	display: flex;
+}
+.branch > .node {
+	flex: 1;
+}
+.game {
+	width: var(--tie-w);
+}
+.branch::after { /* out of the game, to the middle of the gap */
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 100%;
+	width: calc(var(--gap) / 2);
+	height: 1px;
+	background-color: var(--color-line);
+}
+.branch::before { /* the line joining the two feeders, from one game's level to the other's */
+	content: "";
+	position: absolute;
+	left: calc(100% + var(--gap) / 2);
+	width: 1px;
+	background-color: var(--color-line);
+}
+.branch:first-child::before {
+	top: 50%;
+	bottom: 0;
+}
+.branch:last-child::before {
+	top: 0;
+	bottom: 50%;
+}
+.branch:only-child::before {
+	display: none;
+}
+.feeders + .game .tie::before { /* from the middle of the gap into the game */
+	content: "";
+	position: absolute;
+	top: 50%;
+	right: 100%;
+	width: calc(var(--gap) / 2);
+	height: 1px;
+	background-color: var(--color-line);
+}
+@media (max-width: 520px) {
+	.tree-wrap {
+		--gap: 10px;
+	}
 }
