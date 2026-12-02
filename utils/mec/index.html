@@ -19,7 +19,7 @@
 
     <body>
         <section class="dashboard">
-            <header class="with-toggle">
+            <header class="has-toggle">
                 <h1>mec</h1>
                 <label class="toggle"><input type="checkbox" id="conf-only">conf only</label>
             </header>
@@ -36,11 +36,13 @@
             </footer>
         </section>
 
-        <!-- Order matters: shared code first, then standings, then the optional live-game layer and its easter egg. -->
+        <!-- Order matters: shared code first, then standings, then the optional playoff bracket, then the optional live-game layer and its easter egg. -->
         <!-- mountaineast.org and data.ncaa.com don't send CORS headers, so every request goes through this Cloudflare Worker. Replace the subdomain with yours after deploying. -->
         <script src="../dashboard.js" data-proxy="https://mec-proxy.tiny-river-02cf.workers.dev/?url=" defer></script>
         <script src="scripts/helpers.js" defer></script>
         <script src="scripts/standings.js" defer></script>
+        <script src="../bracket.js" defer></script>
+        <script src="scripts/playoffs.js" defer></script>
         <script src="scripts/live.js" defer></script>
         <script src="../egg.js" data-player="Levi Wanless" data-bg="#ff4c00" data-accent="#000000" data-text="#ffffff" defer></script>
     </body>

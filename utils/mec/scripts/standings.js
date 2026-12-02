@@ -4,8 +4,9 @@
  *
  * MEC men's basketball standings
  * Reads the official mountaineast.org standings page (server-rendered Sidearm HTML; there is no JSON API)
- * and renders one table. Knows nothing about live games: when the table is drawn it fires
- * "standings:rendered", and live.js (if loaded) takes it from there.
+ * and renders one table. Knows nothing about live games or the playoff bracket: when the table is drawn it
+ * fires "standings:rendered" (detail: the rows, and teamOf() for drawing a school), and live.js and
+ * playoffs.js (if loaded) take it from there.
  *
  ****************************/
 (() => {
@@ -131,6 +132,17 @@
 	/****************************
 	 * Rendering
 	 ****************************/
+	// What a bracket needs to draw a school: the same id, code, logo and live hooks as its table row.
+	function teamOf(row) {
+		const club = clubFor(row.school);
+		return {
+			id: club.match[0],
+			abbr: club.code,
+			logo: club.logo || row.logo,
+			attrs: { "data-match": club.match.join("|"), "data-club": club.name }
+		};
+	}
+
 	function renderRow(row) {
 		const club = clubFor(row.school);
 		const logo = club.logo || row.logo; // a school that's missing from CLUBS falls back to whatever the page had
@@ -188,7 +200,7 @@
 		if (signature === drawn) return;
 		drawn = signature;
 		document.getElementById("conferences").replaceChildren(...groups.map(renderGroup));
-		document.dispatchEvent(new CustomEvent("standings:rendered"));
+		document.dispatchEvent(new CustomEvent("standings:rendered", { detail: { groups, teamOf } }));
 	}
 
 	async function load() {

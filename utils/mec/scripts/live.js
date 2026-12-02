@@ -177,6 +177,11 @@
 		addDots();
 		refreshLive();
 	});
+	// The playoff bracket (if loaded) draws more schools after the table; give those dots too.
+	document.addEventListener("bracket:rendered", () => {
+		addDots();
+		refreshLive();
+	});
 	/****************************
 	 * Start
 	 ****************************/
