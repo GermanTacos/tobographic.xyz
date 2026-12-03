@@ -42,19 +42,22 @@
 		return sides.length === 2 && sides.every(Boolean) ? sides : null;
 	}
 
-	// A game is over when its card in the schedule says "Final". The card is the largest block around the
-	// game's box-score link that holds no other game's links. null if the schedule doesn't list the game.
-	function isFinal(doc, id) {
-		const link = doc.querySelector(`a[href*="/game/${id}/"]`);
-		if (!link) return null;
-		let card = link;
-		while (card.parentElement && ![...card.parentElement.querySelectorAll('a[href*="/game/"]')].some((a) => !a.getAttribute("href").includes(`/game/${id}`))) {
-			card = card.parentElement;
+	// The games the schedule marks "Final". Each "Final" belongs to the smallest block around it that has a
+	// game's links in it; if that block has links to more than one game, it can't tell which one is meant
+	// and the "Final" is skipped.
+	function finalGames(doc) {
+		const idOfLink = (a) => /\/game\/([a-z0-9]+)\/?(?:[?#].*)?$|\/game\/([a-z0-9]+)\//i.exec(a.getAttribute("href"))?.slice(1).find(Boolean);
+		const finals = new Set();
+		const texts = doc.createTreeWalker(doc.body ?? doc, 4); // 4: text nodes
+		while (texts.nextNode()) {
+			if (!/^final\b/i.test(texts.currentNode.nodeValue.trim())) continue; // "Final", "Final/OT"
+			for (let el = texts.currentNode.parentElement; el; el = el.parentElement) {
+				const ids = new Set([...el.querySelectorAll("a[href]")].map(idOfLink).filter(Boolean));
+				if (ids.size === 1) finals.add([...ids][0]);
+				if (ids.size) break;
+			}
 		}
-		// "Final" is a text of its own; the card's whole text would run it into the club names beside it
-		const texts = doc.createTreeWalker(card, 4); // 4: text nodes
-		while (texts.nextNode()) if (/^final\b/i.test(texts.currentNode.nodeValue.trim())) return true; // "Final", "Final/OT"
-		return false;
+		return finals;
 	}
 
 	async function loadResults({ groups, teamOf }) {
@@ -71,6 +74,7 @@
 			return [compact(team.attrs["data-club"]), team.id];
 		}));
 
+		const finals = finalGames(doc);
 		const records = new Map(); // by game, since a page can list a game more than once
 		const seen = new Set();
 		for (const link of doc.querySelectorAll("a[href]")) {
@@ -82,12 +86,18 @@
 				console.info("[bracket] a game link that isn't two known clubs:", id, compact(link.textContent));
 				continue;
 			}
-			if (sides.some((side) => side.score === null) || sides[0].score === sides[1].score) continue; // not played yet
-			if (isFinal(doc, id) === false) continue; // still going
+			if (sides.some((side) => side.score === null) || sides[0].score === sides[1].score) {
+				console.info("[bracket] not played yet:", id, compact(link.textContent));
+				continue;
+			}
+			if (!finals.has(id)) {
+				console.info("[bracket] has scores but the schedule doesn't say Final:", id, compact(link.textContent));
+				continue;
+			}
 			const [a, b] = sides;
 			records.set(id, { stage: "playoffs", a: a.id, b: b.id, aw: a.score > b.score ? 1 : 0, bw: b.score > a.score ? 1 : 0 });
 		}
-		console.info(`[bracket] ${url}: ${html.length} bytes, ${seen.size} game links, ${records.size} finished games`);
+		console.info(`[bracket] ${url}: ${html.length} bytes, ${seen.size} game links, ${finals.size} marked Final, ${records.size} read`);
 		return [...records.values()];
 	}
 
