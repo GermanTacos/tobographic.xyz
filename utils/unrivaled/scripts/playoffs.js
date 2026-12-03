@@ -53,13 +53,17 @@
 		}
 		// "Final" is a text of its own; the card's whole text would run it into the club names beside it
 		const texts = doc.createTreeWalker(card, 4); // 4: text nodes
-		while (texts.nextNode()) if (/^final$/i.test(texts.currentNode.nodeValue.trim())) return true;
+		while (texts.nextNode()) if (/^final\b/i.test(texts.currentNode.nodeValue.trim())) return true; // "Final", "Final/OT"
 		return false;
 	}
 
 	async function loadResults({ groups, teamOf }) {
-		const html = await fetchText(playoffsUrl(playoffYear()));
-		if (!html) return null;
+		const url = playoffsUrl(playoffYear());
+		const html = await fetchText(url);
+		if (!html) {
+			console.warn("[bracket] couldn't read", url, "(if the request was refused, the proxy worker may need /playoffs/ on its allowlist)");
+			return null;
+		}
 
 		const doc = new DOMParser().parseFromString(html, "text/html");
 		const clubs = new Map(groups[0].rows.map((row) => {
@@ -68,14 +72,22 @@
 		}));
 
 		const records = new Map(); // by game, since a page can list a game more than once
+		const seen = new Set();
 		for (const link of doc.querySelectorAll("a[href]")) {
-			const id = /\/game\/([a-z0-9]+)\/?$/i.exec(link.getAttribute("href"))?.[1];
-			if (!id || records.has(id)) continue;
+			const id = /\/game\/([a-z0-9]+)\/?(?:[?#].*)?$/i.exec(link.getAttribute("href"))?.[1];
+			if (!id || seen.has(id)) continue;
+			seen.add(id);
 			const sides = readGame(link, clubs);
-			if (!sides || sides.some((side) => side.score === null) || isFinal(doc, id) === false) continue;
+			if (!sides) {
+				console.info("[bracket] a game link that isn't two known clubs:", id, compact(link.textContent));
+				continue;
+			}
+			if (sides.some((side) => side.score === null) || sides[0].score === sides[1].score) continue; // not played yet
+			if (isFinal(doc, id) === false) continue; // still going
 			const [a, b] = sides;
-			if (a.score !== b.score) records.set(id, { stage: "playoffs", a: a.id, b: b.id, aw: a.score > b.score ? 1 : 0, bw: b.score > a.score ? 1 : 0 });
+			records.set(id, { stage: "playoffs", a: a.id, b: b.id, aw: a.score > b.score ? 1 : 0, bw: b.score > a.score ? 1 : 0 });
 		}
+		console.info(`[bracket] ${url}: ${html.length} bytes, ${seen.size} game links, ${records.size} finished games`);
 		return [...records.values()];
 	}
 
