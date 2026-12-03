@@ -100,7 +100,12 @@
 		],
 		// Seeds and berths are the table's (bye or playoff)
 		teams: ({ groups, teamOf }) => new Map(groups[0].rows.map((row) => [row.seed, { ...teamOf(row), tier: row.berth }])),
-		seasonOver: ({ groups }) => groups[0].rows.every((row) => Number(row.wins) + Number(row.losses) >= GAMES),
+		seasonOver({ groups }) {
+			const played = groups[0].rows.map((row) => Number(row.wins) + Number(row.losses));
+			const over = played.every((n) => n >= GAMES);
+			if (!over) console.info(`[bracket] games played by each club: ${played.join(", ")} (the season is over at ${GAMES})`);
+			return over;
+		},
 		loadResults
 	});
 })();
