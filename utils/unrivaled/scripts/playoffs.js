@@ -24,11 +24,9 @@
 	const GAMES = 14; // regular-season games each club plays (56 in all, across eight clubs)
 	const playoffsUrl = (year) => `https://www.unrivaled.basketball/playoffs/${year}`;
 
-	// The season is played from January to March, so from August on the next playoffs are next year's.
-	const playoffYear = () => {
-		const now = new Date();
-		return now.getFullYear() + (now.getMonth() >= 7 ? 1 : 0);
-	};
+	// A season starts in January and ends in March, so its year is the calendar year: the standings and
+	// the playoffs page stay on 2026 until the 2027 season begins on January 1.
+	const playoffYear = () => new Date().getFullYear();
 
 	// Lowercase letters, digits and #, nothing else: "#6 Vinyl Vinyl82" becomes "#6vinylvinyl82".
 	const compact = (text) => String(text ?? "").toLowerCase().replace(/[^a-z0-9#]/g, "");
