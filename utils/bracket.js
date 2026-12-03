@@ -25,7 +25,7 @@
  *
  *   both:
  *     seasonOver  (detail) => boolean or Promise: the regular season is over, so open on the bracket
- *     loadResults () => Promise of results, or null (optional; see below)
+ *     loadResults (detail) => Promise of results, or null (optional; see below)
  *     ready       (detail) => boolean, when the standings aren't enough to draw from (optional)
  *
  * detail is what the page's standings.js sends with "standings:rendered": { groups, teamOf }.
@@ -182,7 +182,7 @@ const Bracket = (() => {
 
 		async function refresh() {
 			if (document.hidden || !box.checked || !config.loadResults || !(await seasonOver)) return;
-			const list = await config.loadResults();
+			const list = await config.loadResults(detail);
 			if (list) setResults(list);
 		}
 
