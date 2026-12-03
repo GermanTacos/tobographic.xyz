@@ -180,8 +180,14 @@ const Bracket = (() => {
 			document.dispatchEvent(new CustomEvent("bracket:rendered"));
 		}
 
+		let said = false; // the "not yet" note is for the console, once
 		async function refresh() {
-			if (document.hidden || !box.checked || !config.loadResults || !(await seasonOver)) return;
+			if (document.hidden || !box.checked || !config.loadResults) return;
+			if (!(await seasonOver)) {
+				if (!said) console.info("[bracket] the regular season isn't over yet, so no results are read");
+				said = true;
+				return;
+			}
 			const list = await config.loadResults(detail);
 			if (list) setResults(list);
 		}
