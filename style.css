@@ -109,9 +109,7 @@ header h2 {
  * Main
  *
  ****************************/
-main nav {
-	white-space: nowrap; /* keep the label and links on one line */
-}
+main nav,
 main .info {
 	margin: 0 auto;
 	padding: 10px 0;
