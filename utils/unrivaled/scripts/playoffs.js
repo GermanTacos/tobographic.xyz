@@ -42,19 +42,21 @@
 		return sides.length === 2 && sides.every(Boolean) ? sides : null;
 	}
 
-	// The games the schedule marks "Final". Each "Final" belongs to the smallest block around it that has a
-	// game's links in it; if that block has links to more than one game, it can't tell which one is meant
-	// and the "Final" is skipped.
+	// The games the schedule marks "Final". The page writes it once per group of games (a round's day), in
+	// the group's header, so a "Final" covers every game in the smallest block around it that has game
+	// links in it. A group still being played doesn't say "Final", so none of its games are counted.
 	function finalGames(doc) {
-		const idOfLink = (a) => /\/game\/([a-z0-9]+)\/?(?:[?#].*)?$|\/game\/([a-z0-9]+)\//i.exec(a.getAttribute("href"))?.slice(1).find(Boolean);
+		const idOfLink = (a) => /\/game\/([a-z0-9]+)(?:\/|\?|#|$)/i.exec(a.getAttribute("href"))?.[1];
 		const finals = new Set();
 		const texts = doc.createTreeWalker(doc.body ?? doc, 4); // 4: text nodes
 		while (texts.nextNode()) {
 			if (!/^final\b/i.test(texts.currentNode.nodeValue.trim())) continue; // "Final", "Final/OT"
 			for (let el = texts.currentNode.parentElement; el; el = el.parentElement) {
-				const ids = new Set([...el.querySelectorAll("a[href]")].map(idOfLink).filter(Boolean));
-				if (ids.size === 1) finals.add([...ids][0]);
-				if (ids.size) break;
+				const ids = [...el.querySelectorAll("a[href]")].map(idOfLink).filter(Boolean);
+				if (ids.length) {
+					ids.forEach((id) => finals.add(id));
+					break;
+				}
 			}
 		}
 		return finals;
