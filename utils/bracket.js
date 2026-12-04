@@ -198,7 +198,7 @@ const Bracket = (() => {
 		};
 
 		async function refresh() {
-			if (document.hidden || !box.checked || !loadResults) return;
+			if (document.hidden || !box.checked || !loadResults || document.getElementById("trophy")) return; // a champion: nothing left to read
 			if (!(await seasonOver)) {
 				if (!said) console.info("[bracket] the regular season isn't over yet, so no results are read");
 				said = true;
@@ -260,8 +260,13 @@ const Bracket = (() => {
 		});
 	}
 
+	let drawn = "";
 	function setResults(list) {
-		lookup = new Map((Array.isArray(list) ? list : []).map((r) => [keyOf(r.stage, r.a, r.b), r]));
+		const records = Array.isArray(list) ? list : [];
+		const signature = JSON.stringify(records);
+		if (signature === drawn) return; // nothing new: leave the bracket (and any open live card) alone
+		drawn = signature;
+		lookup = new Map(records.map((r) => [keyOf(r.stage, r.a, r.b), r]));
 		redraw();
 	}
 	window.Playoffs = { setResults };
