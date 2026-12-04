@@ -109,7 +109,9 @@ header h2 {
  * Main
  *
  ****************************/
-main nav,
+main nav {
+	white-space: nowrap; /* keep the label and links on one line */
+}
 main .info {
 	margin: 0 auto;
 	padding: 10px 0;
@@ -126,7 +128,7 @@ main nav h5 {
 	margin: 0;
 	padding-right: 5px;
 	color: var(--color-text-muted);
-	font-size: clamp(0.75em, 6vw, 1.5em);
+	font-size: clamp(0.75em, 4.2vw, 1.5em); /* was 6vw; smaller so "sports nba b.league unrivaled mec" fits on a phone */
 	font-weight: 400;
 	text-transform: lowercase;
 }
@@ -138,10 +140,10 @@ main nav ul {
 }
 main nav ul li {
 	display: inline-block;
-	padding: 0 5px;
+	padding: 0 0.3em; /* scales with the text instead of a fixed 5px */
 }
 main nav ul li a {
-	font-size: clamp(0.75em, 6vw, 1.5em);
+	font-size: clamp(0.75em, 4.2vw, 1.5em);
 }
 main .info p {
 	display: inline-block; /* not block: keeps the line spacing between paragraphs as it has always been */
