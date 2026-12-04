@@ -15,7 +15,7 @@
  *
  ****************************/
 (() => {
-	const { esc, fetchText, getJSON, addDots, createOverlay } = Dashboard;
+	const { esc, fetchText, getJSON, addDots, createOverlay, onDrawn } = Dashboard;
 
 	const SCHEDULE_URL = "https://www.bleague.jp/schedule/";
 	const FEED_URL = "https://b-league.s3.amazonaws.com/web_json/v2_genius_contexts/";
@@ -219,13 +219,9 @@
 	document.addEventListener("visibilitychange", () => {
 		if (!document.hidden) tick(); // catch up straight away after the tab was in the background
 	});
-	// The standings redraw when something in them changes; put the dots back on the new rows.
-	document.addEventListener("standings:rendered", () => {
-		addClubDots();
-		refreshView();
-	});
-	// The playoff bracket (if loaded) draws more clubs after the table; give those dots too.
-	document.addEventListener("bracket:rendered", () => {
+	// The standings redraw when something in them changes, and the playoff bracket (if loaded) draws clubs
+	// of its own: put the dots on the new rows.
+	onDrawn(() => {
 		addClubDots();
 		refreshView();
 	});

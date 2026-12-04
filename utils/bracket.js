@@ -19,12 +19,14 @@
  *               first round (byes) simply sit higher up: [1, [8, 9]] is seed 1 against the 8/9 winner.
  *               Keep it balanced, with every game in a round at the same depth.
  *     rounds    [{ label, wins }] first round to final; wins is how many it takes to win (1 = one game)
- *     teams     (detail) => Map of seed -> { id, abbr, logo, tier, attrs }
+ *     teams     (detail) => Map of seed -> { id, abbr, logo, tier, attrs }; leave it out when the page has one
+ *               table whose rows carry their seed and berth (mec, unrivaled)
  *   Anything else (nba):
  *     render    (detail) => the bracket's HTML
  *
  *   both:
- *     seasonOver  (detail) => boolean or Promise: the regular season is over, so open on the bracket
+ *     games       how many games each team plays: the regular season is over once every row has played them
+ *     seasonOver  (detail) => boolean or Promise, for a page with a better answer than that (the nba)
  *     loadResults (detail) => Promise of results, or null (optional; see below)
  *     ready       (detail) => boolean, when the standings aren't enough to draw from (optional)
  *
@@ -34,13 +36,15 @@
  * hooks the table row carries (so live.js's dots work on the bracket too); tier is the berth class
  * ("direct", "playoff", "wildcard") and picks the slot's color.
  *
+ * The regular season being over opens the bracket by default and starts reading results.
+ *
  * Results are a list of records, one per series (a play-in game is a one-game series):
  *
  *   { stage: "playin" | "playoffs", a: teamId, b: teamId, aw: winsForA, bw: winsForB }
  *
- * The bracket works out who plays whom from those. A page's loadResults() fills them in from its feed;
- * Bracket's setResults (also window.Playoffs.setResults) does it by hand, to preview the finished
- * states before the postseason.
+ * The bracket works out who plays whom from those. A page's loadResults() fills them in from its feed
+ * (Bracket.result(a, aScore, b, bScore) makes the record for a finished one-game series);
+ * window.Playoffs.setResults(list) does it by hand, to preview the finished states before the postseason.
  *
  * The champion's seed is replaced by #trophy. The bracket redraws when results change, so a script that
  * reacts to a click on it (the confetti easter egg) should listen on document and match "#trophy".
@@ -84,7 +88,7 @@ const Bracket = (() => {
 	// One team in a game. A team that has lost is crossed out and grayed like an eliminated row in the
 	// tables, unless keepAlive (the nba play-in's 7/8 loser still has a game left): that team keeps its
 	// color and just shows its loss.
-	function slot(team, g, { tier = team.tier ?? "direct", keepAlive = false, seedText = team.seed, trophy = false } = {}) {
+	function slot(team, g, { tier = team.tier || "direct", keepAlive = false, seedText = team.seed, trophy = false } = {}) {
 		let score = "";
 		let out = false;
 		if (g?.played) {
@@ -157,44 +161,65 @@ const Bracket = (() => {
 	/****************************
 	 * Setup
 	 ****************************/
+	// The table's own seeds and berths, for a page with one table.
+	const singleTable = ({ groups, teamOf }) => new Map(groups[0].rows.map((row) => [row.seed, { ...teamOf(row), tier: row.berth }]));
+
+	// Every team has played its schedule. Rows carry wins and losses (w and l for the mec's conference record).
+	const scheduleDone = (games) => ({ groups }) => {
+		const played = groups.flatMap((g) => g.rows).map((row) => Number(row.wins ?? row.w) + Number(row.losses ?? row.l));
+		const over = played.every((n) => n >= games);
+		if (!over) console.info(`[bracket] games played by each team: ${played.join(", ")} (the regular season is over at ${games})`);
+		return over;
+	};
+
 	function setup(config) {
-		const needed = config.tree ? Math.max(...seedsIn(config.tree)) : 0;
-		if (config.tree && depthOf(config.tree) !== config.rounds.length) {
-			console.error(`[bracket] the tree is ${depthOf(config.tree)} rounds deep but ${config.rounds.length} are named`);
+		const { tree, rounds, render, games, loadResults } = config;
+		if (tree && depthOf(tree) !== rounds.length) {
+			console.error(`[bracket] the tree is ${depthOf(tree)} rounds deep but ${rounds.length} are named`);
 			return;
 		}
+		const teams = config.teams ?? singleTable;
+		const needed = tree ? Math.max(...seedsIn(tree)) : 0;
+		const ready = config.ready ?? ((d) => !tree || teams(d).size >= needed);
+		const isOver = config.seasonOver ?? (games && scheduleDone(games));
 
 		let detail;
 		let bracket;
+		let tables;
 		let box;
 		let seasonOver = Promise.resolve(false);
 		let touched = false;   // the visitor has used the checkbox, so leave it alone
 		let defaulted = false; // the bracket has been opened for them once
+		let said = false;      // the "not yet" note is for the console, once
 
-		const ready = (d) => (config.ready ? config.ready(d) : !config.tree || config.teams(d).size >= needed);
-
-		function draw() {
-			bracket.innerHTML = config.tree
-				? drawTree({ tree: config.tree, rounds: config.rounds, teams: config.teams(detail) })
-				: config.render(detail);
+		const draw = () => {
+			bracket.innerHTML = tree ? drawTree({ tree, rounds, teams: teams(detail) }) : render(detail);
 			document.dispatchEvent(new CustomEvent("bracket:rendered"));
-		}
+		};
 
-		let said = false; // the "not yet" note is for the console, once
 		async function refresh() {
-			if (document.hidden || !box.checked || !config.loadResults) return;
+			if (document.hidden || !box.checked || !loadResults) return;
 			if (!(await seasonOver)) {
 				if (!said) console.info("[bracket] the regular season isn't over yet, so no results are read");
 				said = true;
 				return;
 			}
-			const list = await config.loadResults(detail);
+			const list = await loadResults(detail);
 			if (list) setResults(list);
 		}
 
+		function show(on) {
+			box.checked = on;
+			tables.hidden = on;
+			bracket.hidden = !on;
+			document.querySelector(".dashboard").classList.toggle("show-bracket", on);
+			if (on) refresh();
+		}
+
+		// The container and the checkbox on the title line (autocomplete off so a reload can't restore it checked)
 		function build() {
 			const header = document.querySelector(".dashboard > header");
-			const tables = document.getElementById("conferences");
+			tables = document.getElementById("conferences");
 			if (!header || !tables) return false;
 
 			bracket = document.createElement("div");
@@ -202,28 +227,19 @@ const Bracket = (() => {
 			bracket.hidden = true;
 			tables.after(bracket);
 
-			// The checkbox sits on the title line (autocomplete off so a reload can't restore it checked).
 			const toggle = document.createElement("label");
 			toggle.className = "toggle";
 			toggle.innerHTML = '<input type="checkbox" autocomplete="off" aria-controls="bracket"><span>playoffs</span>';
 			box = toggle.firstElementChild;
-			header.classList.add("has-toggle");
-			header.append(toggle);
-
 			box.addEventListener("change", () => {
 				touched = true;
 				show(box.checked);
 			});
-			if (config.loadResults) setInterval(refresh, RESULTS_REFRESH_MS);
-			return true;
-		}
+			header.classList.add("has-toggle");
+			header.append(toggle);
 
-		function show(on) {
-			box.checked = on;
-			document.getElementById("conferences").hidden = on;
-			bracket.hidden = !on;
-			document.querySelector(".dashboard").classList.toggle("show-bracket", on);
-			if (on) refresh();
+			if (loadResults) setInterval(refresh, RESULTS_REFRESH_MS);
+			return true;
 		}
 
 		// The standings can redraw (new results, another view): the bracket follows them.
@@ -234,8 +250,8 @@ const Bracket = (() => {
 			redraw = draw;
 			draw();
 
-			if (!config.seasonOver) return;
-			seasonOver = Promise.resolve(config.seasonOver(detail));
+			if (!isOver) return;
+			seasonOver = Promise.resolve(isOver(detail));
 			seasonOver.then((over) => {
 				if (!over || touched || defaulted) return;
 				defaulted = true; // once the regular season is over the bracket is the default view
@@ -250,5 +266,8 @@ const Bracket = (() => {
 	}
 	window.Playoffs = { setResults };
 
-	return { setup, parts: { keyOf, game, holder, slot, placeholder, entry, tieHtml, matchHtml, pairHtml } };
+	// The record for a finished one-game series
+	const result = (a, aScore, b, bScore) => ({ stage: "playoffs", a, b, aw: aScore > bScore ? 1 : 0, bw: bScore > aScore ? 1 : 0 });
+
+	return { setup, result, parts: { keyOf, game, holder, slot, placeholder, entry, tieHtml, matchHtml, pairHtml } };
 })();

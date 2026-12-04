@@ -10,7 +10,7 @@
  *
  ****************************/
 (() => {
-	const { esc, getJSON, addDots, createOverlay } = Dashboard;
+	const { esc, getJSON, addDots, createOverlay, onDrawn } = Dashboard;
 
 	const SCOREBOARD_URLS = [
 		"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
@@ -172,22 +172,14 @@
 	/****************************
 	 * Start
 	 ****************************/
-	let started = false;
-
-	// The playoff bracket (if loaded) draws more teams after the tables; give those dots too.
-	document.addEventListener("bracket:rendered", () => {
-		if (!started) return; // start() below picks them up
-		addDots();
-		refreshLive();
-	});
-
 	function start() {
-		started = true;
 		addDots();
 		refreshLive();
-		setInterval(refreshLive, LIVE_REFRESH_MS);
+		timer ??= setInterval(refreshLive, LIVE_REFRESH_MS);
 	}
 
+	// Once the tables are drawn, and again whenever the standings or the playoff bracket are.
+	let timer;
+	onDrawn(start);
 	if (document.querySelector(".team[data-team]")) start();
-	else document.addEventListener("standings:rendered", start, { once: true });
 })();

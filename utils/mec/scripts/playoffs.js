@@ -21,43 +21,39 @@
  ****************************/
 (() => {
 	const { getJSON } = Dashboard;
+	const { result } = Bracket;
 
-	const CONF_GAMES = 22; // conference games each school plays: home and away against the other eleven
 	const NCAA = "https://ncaa-api.henrygd.me";
+	const pad = (n) => String(n).padStart(2, "0");
+	const dayUrl = (d) => `${NCAA}/scoreboard/basketball-men/d2/${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
 
 	// Wednesday through Sunday of the first week of March. The tournament belongs to the calendar year
 	// the standings are in (the season ends in March), so the year is simply this year.
 	function tournamentDays(year) {
-		const first = new Date(year, 2, 1);
-		const wednesday = 1 + (3 - first.getDay() + 7) % 7;
+		const wednesday = 1 + (3 - new Date(year, 2, 1).getDay() + 7) % 7;
 		return [0, 1, 2, 3, 4].map((i) => new Date(year, 2, wednesday + i));
 	}
-	const dayUrl = (d) => `${NCAA}/scoreboard/basketball-men/d2/${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 
-	// Finished games between two schools in the table, one record each. A school's name comes several ways
-	// in the feed ("short", "full", "seo", "char6"); the table's data-match holds every spelling it accepts.
+	// Finished games between two schools in the table. A school's name comes several ways in the feed
+	// ("short", "full", "seo", "char6"); the table's data-match holds every spelling it accepts.
 	async function loadResults({ groups, teamOf }) {
 		const ids = new Map();
 		for (const row of groups[0].rows) {
 			const team = teamOf(row);
 			for (const name of team.attrs["data-match"].split("|")) ids.set(name, team.id);
 		}
-		const idOf = (side) => Object.values(side?.names ?? {}).map(norm).map((name) => ids.get(name)).find(Boolean);
+		const idOf = (side) => Object.values(side?.names ?? {}).map((name) => ids.get(norm(name))).find(Boolean);
 
-		const days = tournamentDays(new Date().getFullYear()).filter((d) => d <= new Date());
-		const boards = await Promise.all(days.map((d) => getJSON(dayUrl(d))));
+		const now = new Date();
+		const boards = await Promise.all(tournamentDays(now.getFullYear()).filter((d) => d <= now).map((d) => getJSON(dayUrl(d))));
 		if (!boards.some(Boolean)) return null; // the feed didn't answer: keep what's showing
 
-		const records = [];
-		for (const board of boards) {
-			for (const { game } of board?.games ?? []) {
-				if (String(game?.gameState).toLowerCase() !== "final") continue;
-				const [a, b] = [idOf(game.home), idOf(game.away)];
-				const [as, bs] = [Number(game.home?.score), Number(game.away?.score)];
-				if (a && b && as !== bs) records.push({ stage: "playoffs", a, b, aw: as > bs ? 1 : 0, bw: bs > as ? 1 : 0 });
-			}
-		}
-		return records;
+		return boards.flatMap((board) => board?.games ?? []).flatMap(({ game }) => {
+			const [a, b] = [idOf(game?.home), idOf(game?.away)];
+			const [aScore, bScore] = [Number(game?.home?.score), Number(game?.away?.score)];
+			const final = String(game?.gameState).toLowerCase() === "final";
+			return final && a && b && aScore !== bScore ? [result(a, aScore, b, bScore)] : [];
+		});
 	}
 
 	Bracket.setup({
@@ -68,9 +64,7 @@
 			{ label: "semifinals", wins: 1 },
 			{ label: "championship", wins: 1 }
 		],
-		// Seeds and berths are the table's (conference order, bye or tournament)
-		teams: ({ groups, teamOf }) => new Map(groups[0].rows.map((row) => [row.seed, { ...teamOf(row), tier: row.berth || "direct" }])),
-		seasonOver: ({ groups }) => groups[0].rows.every((row) => row.w + row.l >= CONF_GAMES),
+		games: 22, // conference games each school plays: home and away against the other eleven
 		loadResults
 	});
 })();

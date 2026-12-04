@@ -17,6 +17,7 @@
  *   getJSON(urlOrUrls)    the JSON of the first URL that works, or null
  *   addDots(copy)         a hidden .live dot after every .team[data-team] (copy: extra data-* names to carry over)
  *   createOverlay(hooks)  the score overlay: input, positioning, polling. See below.
+ *   onDrawn(fn)           calls fn whenever the standings or the playoff bracket have been drawn (again): put the dots on the new rows
  *
  ****************************/
 const Dashboard = (() => {
@@ -186,5 +187,11 @@ const Dashboard = (() => {
 		return { card, get dot() { return activeDot; }, draw, position, close };
 	}
 
-	return { esc, sleep, fetchText, getJSON, addDots, createOverlay };
+	// The standings redraw when something in them changes, and the playoff bracket (if the page has one)
+	// draws teams of its own.
+	function onDrawn(fn) {
+		for (const name of ["standings:rendered", "bracket:rendered"]) document.addEventListener(name, fn);
+	}
+
+	return { esc, sleep, fetchText, getJSON, addDots, createOverlay, onDrawn };
 })();

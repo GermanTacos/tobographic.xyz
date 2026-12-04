@@ -22,7 +22,7 @@
  *
  ****************************/
 (() => {
-	const { esc, getJSON, addDots, createOverlay } = Dashboard;
+	const { esc, getJSON, addDots, createOverlay, onDrawn } = Dashboard;
 
 	const NCAA = "https://ncaa-api.henrygd.me";
 	const boardUrl = () => {
@@ -172,13 +172,9 @@
 	document.addEventListener("visibilitychange", () => {
 		if (!document.hidden) refreshLive(); // catch up straight away after the tab was in the background
 	});
-	// The standings redraw when something in them changes; put the dots back on the new rows.
-	document.addEventListener("standings:rendered", () => {
-		addDots();
-		refreshLive();
-	});
-	// The playoff bracket (if loaded) draws more schools after the table; give those dots too.
-	document.addEventListener("bracket:rendered", () => {
+	// The standings redraw when something in them changes, and the playoff bracket (if loaded) draws schools
+	// of its own: put the dots on the new rows.
+	onDrawn(() => {
 		addDots();
 		refreshLive();
 	});
@@ -188,4 +184,4 @@
 	addDots(); // in case the table is already there
 	if (document.querySelector(".team[data-team]")) refreshLive();
 	setInterval(refreshLive, LIVE_REFRESH_MS);
-})();
+})();

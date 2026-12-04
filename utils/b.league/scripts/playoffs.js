@@ -14,8 +14,6 @@
  *
  ****************************/
 (() => {
-	const GAMES = 60; // regular-season games each club plays
-
 	const winRate = (row) => {
 		const games = Number(row.wins) + Number(row.losses);
 		return games > 0 ? Number(row.wins) / games : 0;
@@ -40,9 +38,7 @@
 			{ label: "semifinals", wins: 2 },
 			{ label: "finals", wins: 3 }
 		],
-		teams(detail) {
-			return new Map(seeded(detail).map((row, i) => [i + 1, { ...detail.teamOf(row), tier: row.berth }]));
-		},
-		seasonOver: ({ groups }) => groups.every((g) => g.rows.every((row) => Number(row.wins) + Number(row.losses) >= GAMES))
+		teams: (detail) => new Map(seeded(detail).map((row, i) => [i + 1, { ...detail.teamOf(row), tier: row.berth }])),
+		games: 60 // regular-season games each club plays
 	});
 })();
